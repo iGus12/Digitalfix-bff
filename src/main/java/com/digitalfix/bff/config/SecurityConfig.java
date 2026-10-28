@@ -32,6 +32,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/bff/catalog/**").hasAnyRole("Supervisor", "Admin")
                 .requestMatchers("/api/bff/audit/**").hasAnyRole("Auditor", "Admin")
                 .requestMatchers("/api/bff/workorders/**").hasAnyRole("Admin", "Supervisor", "Cliente")
+                .requestMatchers("/api/bff/notificaciones/**").hasAnyRole("Admin", "Supervisor", "Cliente", "Auditor")
                 .anyRequest().authenticated()
             )
             .oauth2ResourceServer(oauth2 -> oauth2
