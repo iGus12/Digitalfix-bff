@@ -1,79 +1,155 @@
+
 package com.digitalfix.bff.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.*;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
 
 @RestController
-@CrossOrigin(origins = {"http://localhost:5173", "https://digitalfix-app.duckdns.org"})
 @RequestMapping("/api/catalog")
 public class CatalogProxyController {
 
-    @Autowired
-    private RestTemplate restTemplate;
+    private final RestTemplate restTemplate;
+    private final String catalogUrl;
 
-    @Value("${CATALOG_SERVICE_URL:http://ms-catalog:8081/api/catalog/services}")
-    private String catalogUrl;
+    public CatalogProxyController(
+            RestTemplate restTemplate,
+            @Value("${digitalfix.catalog.url}") String catalogUrl) {
 
+        this.restTemplate = restTemplate;
+        this.catalogUrl = catalogUrl;
+    }
+
+    // CONSTRUIR CABECERAS Y REENVIAR TOKEN JWT
     private HttpHeaders buildHeaders(String authHeader) {
+
         HttpHeaders headers = new HttpHeaders();
+
         headers.setContentType(MediaType.APPLICATION_JSON);
+
         if (authHeader != null && !authHeader.isBlank()) {
             headers.set("Authorization", authHeader);
         }
+
         return headers;
     }
 
+    // OBTENER SERVICIOS DEL CATALOGO
     @GetMapping("/services")
     public ResponseEntity<?> getCatalogServices(
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        try {
-            HttpEntity<Void> entity = new HttpEntity<>(buildHeaders(authHeader));
-            return ResponseEntity.ok(restTemplate.exchange(catalogUrl, HttpMethod.GET, entity, Object.class).getBody());
-        } catch (HttpStatusCodeException e) {
-            return ResponseEntity.status(e.getStatusCode()).body(e.getResponseBodyAsString());
-        }
+            @RequestHeader(
+                    value = "Authorization",
+                    required = false
+            ) String authHeader) {
+
+        return ejecutarPeticion(
+                catalogUrl,
+                HttpMethod.GET,
+                null,
+                authHeader
+        );
     }
 
+    // CREAR SERVICIO
     @PostMapping("/services")
     public ResponseEntity<?> createCatalogService(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @RequestBody Object item) {
-        try {
-            HttpEntity<Object> entity = new HttpEntity<>(item, buildHeaders(authHeader));
-            return ResponseEntity.ok(restTemplate.exchange(catalogUrl, HttpMethod.POST, entity, Object.class).getBody());
-        } catch (HttpStatusCodeException e) {
-            return ResponseEntity.status(e.getStatusCode()).body(e.getResponseBodyAsString());
-        }
+            @RequestBody Object item,
+            @RequestHeader(
+                    value = "Authorization",
+                    required = false
+            ) String authHeader) {
+
+        return ejecutarPeticion(
+                catalogUrl,
+                HttpMethod.POST,
+                item,
+                authHeader
+        );
     }
 
+    // ACTUALIZAR SERVICIO
     @PutMapping("/services/{id}")
     public ResponseEntity<?> updateCatalogService(
             @PathVariable Long id,
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @RequestBody Object item) {
-        try {
-            HttpEntity<Object> entity = new HttpEntity<>(item, buildHeaders(authHeader));
-            restTemplate.exchange(catalogUrl + "/" + id, HttpMethod.PUT, entity, Object.class);
-            return ResponseEntity.ok("Repuesto actualizado vía BFF");
-        } catch (HttpStatusCodeException e) {
-            return ResponseEntity.status(e.getStatusCode()).body(e.getResponseBodyAsString());
+            @RequestBody Object item,
+            @RequestHeader(
+                    value = "Authorization",
+                    required = false
+            ) String authHeader) {
+
+        ResponseEntity<?> respuesta = ejecutarPeticion(
+                catalogUrl + "/" + id,
+                HttpMethod.PUT,
+                item,
+                authHeader
+        );
+
+        if (respuesta.getStatusCode().is2xxSuccessful()) {
+            return ResponseEntity.ok(
+                    "Repuesto actualizado vía BFF"
+            );
         }
+
+        return respuesta;
     }
 
+    // ELIMINAR SERVICIO
     @DeleteMapping("/services/{id}")
     public ResponseEntity<?> deleteCatalogService(
             @PathVariable Long id,
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+            @RequestHeader(
+                    value = "Authorization",
+                    required = false
+            ) String authHeader) {
+
+        ResponseEntity<?> respuesta = ejecutarPeticion(
+                catalogUrl + "/" + id,
+                HttpMethod.DELETE,
+                null,
+                authHeader
+        );
+
+        if (respuesta.getStatusCode().is2xxSuccessful()) {
+            return ResponseEntity.ok(
+                    "Repuesto eliminado vía BFF"
+            );
+        }
+
+        return respuesta;
+    }
+
+    // EJECUTAR PETICIONES HACIA CATALOG
+    private ResponseEntity<?> ejecutarPeticion(
+            String url,
+            HttpMethod metodo,
+            Object body,
+            String authHeader) {
+
+        HttpEntity<Object> entidad = new HttpEntity<>(
+                body,
+                buildHeaders(authHeader)
+        );
+
         try {
-            HttpEntity<Void> entity = new HttpEntity<>(buildHeaders(authHeader));
-            restTemplate.exchange(catalogUrl + "/" + id, HttpMethod.DELETE, entity, Object.class);
-            return ResponseEntity.ok("Repuesto eliminado vía BFF");
-        } catch (HttpStatusCodeException e) {
-            return ResponseEntity.status(e.getStatusCode()).body(e.getResponseBodyAsString());
+
+            return restTemplate.exchange(
+                    url,
+                    metodo,
+                    entidad,
+                    Object.class
+            );
+
+        } catch (HttpStatusCodeException error) {
+
+            return ResponseEntity
+                    .status(error.getStatusCode())
+                    .body(error.getResponseBodyAsString());
         }
     }
 }
